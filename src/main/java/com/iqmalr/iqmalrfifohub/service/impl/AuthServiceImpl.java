@@ -73,17 +73,6 @@ public class AuthServiceImpl implements AuthService {
                 .accessToken(token)
                 .role(user.getAuthorities().toString())
                 .build();
-//        String role = user.getAuthorities()
-//                .stream()
-//                .findFirst()
-//                .map(Object::toString)
-//                .orElse("ROLE_USER");
-//
-//        return AuthResponse.builder()
-//                .accessToken(token)
-//                .role(role)
-//                .build();
-
     }
     private static RegisterResponse toRegisterResponse(UserAccount userAccount){
         return RegisterResponse.builder()
@@ -96,12 +85,12 @@ public class AuthServiceImpl implements AuthService {
     public LogoutResponse logout(HttpServletRequest httpServletRequest){
         String token=jwtAuthenticationFilter.extractTokenFromRequest(httpServletRequest);
         if (token==null||!jwtTokenProvider.validateToken(token)){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid token");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, Constant.INVALID_CREDENTIAL);
         }
         Long expirationTime= jwtTokenProvider.getExpirationTime(token);
         redisTokenBlacklistService.blackListToken(token, expirationTime);
         return LogoutResponse.builder()
-                .message("Token successfully blacklisted")
+                .message(Constant.LOGOUT_SUCCESS_MESSAGE)
                 .token(token)
                 .expiredIn(expirationTime)
                 .build();
