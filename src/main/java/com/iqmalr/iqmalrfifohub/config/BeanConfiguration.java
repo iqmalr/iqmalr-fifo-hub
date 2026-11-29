@@ -1,13 +1,15 @@
 package com.iqmalr.iqmalrfifohub.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.iqmalr.iqmalrfifohub.constant.Constant;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.client.RestTemplate;
+
+import java.time.Clock;
+import java.time.ZoneId;
 
 @Configuration
 public class BeanConfiguration {
@@ -16,15 +18,12 @@ public class BeanConfiguration {
         return new BCryptPasswordEncoder();
     }
     @Bean
-    public ObjectMapper objectMapper(){
-        return new ObjectMapper();
-    }
-    @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration authenticationConfiguration) throws Exception{
         return authenticationConfiguration.getAuthenticationManager();
     }
+    // Single clock so "now" is Jakarta time regardless of the container timezone.
     @Bean
-    public RestTemplate restTemplate(){
-        return new RestTemplate();
+    public Clock clock() {
+        return Clock.system(ZoneId.of(Constant.ZONE_ID));
     }
 }
