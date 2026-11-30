@@ -9,6 +9,5 @@ import lombok.*;
 @Builder
 public class LogoutResponse {
     private String message;
-    private String token;
     private Long expiredIn;
 }

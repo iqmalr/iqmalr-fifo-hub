@@ -1,13 +1,16 @@
 package com.iqmalr.iqmalrfifohub.security;
 
-import com.iqmalr.iqmalrfifohub.service.impl.RedisTokenBlacklistService;
+import com.iqmalr.iqmalrfifohub.constant.Constant;
+import com.iqmalr.iqmalrfifohub.service.TokenBlacklistService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -20,39 +23,31 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider tokenProvider;
-    private final RedisTokenBlacklistService redisTokenBlacklistService;
-    @Override
-    protected void doFilterInternal(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, FilterChain filterChain) throws IOException, ServletException {
+    private final TokenBlacklistService tokenBlacklistService;
+    private final SecurityErrorHandler errorHandler;
 
-        String token=extractTokenFromRequest(httpServletRequest);
-        if (token==null){
-            filterChain.doFilter(httpServletRequest, httpServletResponse);
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws IOException, ServletException {
+        String token = tokenProvider.resolveToken(request.getHeader(HttpHeaders.AUTHORIZATION));
+        if (token == null) {
+            filterChain.doFilter(request, response);
             return;
         }
-        if (redisTokenBlacklistService.isTokenBlacklisted(token)){
-            httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            httpServletResponse.getWriter().write("Token has been logged out");
+        if (!tokenProvider.validateToken(token)) {
+            errorHandler.write(response, HttpStatus.UNAUTHORIZED, Constant.TOKEN_INVALID);
             return;
         }
-        try {
-            if (tokenProvider.validateToken(token)){
-                String username=tokenProvider.getUserNameFromToken(token);
-                String role=tokenProvider.getRoleFromToken(token);
-                List<GrantedAuthority> grantedAuthorityList=List.of(new SimpleGrantedAuthority(role));
-                UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken=new UsernamePasswordAuthenticationToken(username, null, grantedAuthorityList);
-                SecurityContextHolder.getContext().setAuthentication(usernamePasswordAuthenticationToken);
-            }
-        }catch (Exception e){
-            httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            httpServletResponse.getWriter().write("Invalid or expired token");
+        if (tokenBlacklistService.isTokenBlacklisted(token)) {
+            errorHandler.write(response, HttpStatus.UNAUTHORIZED, Constant.TOKEN_LOGGED_OUT);
+            return;
         }
-        filterChain.doFilter(httpServletRequest, httpServletResponse);
-    }
-    public String extractTokenFromRequest(HttpServletRequest httpServletRequest){
-        String header = httpServletRequest.getHeader("Authorization");
-        if (header==null||!header.startsWith("Bearer ")){
-            return null;
-        }
-        return header.substring(7);
+        String username = tokenProvider.getUserNameFromToken(token);
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                username,
+                null,
+                List.of(new SimpleGrantedAuthority(tokenProvider.getRoleFromToken(token))));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        MDC.put(Constant.MDC_USER, username);
+        filterChain.doFilter(request, response);
     }
 }
