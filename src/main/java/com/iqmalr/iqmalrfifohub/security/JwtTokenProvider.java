@@ -4,6 +4,7 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.iqmalr.iqmalrfifohub.constant.Constant;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -12,49 +13,57 @@ import java.util.Date;
 @Component
 public class JwtTokenProvider {
     @Value("${iqmalrfifohub.secret-key}")
-    private String SECRET_KEY;
+    private String secretKey;
     @Value("${iqmalrfifohub.expiration}")
-    private Long EXPIRATION_TIME;
-    public String getUserNameFromToken(String token){
-        DecodedJWT decodedJWT = getDecodedJWT(token);
-        return decodedJWT.getSubject();
+    private long expirationTime;
+
+    @PostConstruct
+    void validateSecret() {
+        if (secretKey == null || secretKey.length() < 32) {
+            throw new IllegalStateException(Constant.SECRET_TOO_SHORT);
+        }
     }
-    public Boolean validateToken(String token){
+
+    public String resolveToken(String authorizationHeader) {
+        if (authorizationHeader == null || !authorizationHeader.startsWith(Constant.BEARER_PREFIX)) {
+            return null;
+        }
+        return authorizationHeader.substring(Constant.BEARER_PREFIX.length());
+    }
+
+    public String getUserNameFromToken(String token) {
+        return getDecodedJWT(token).getSubject();
+    }
+
+    public boolean validateToken(String token) {
         try {
-            DecodedJWT decodedJWT=getDecodedJWT(token);
-            return !decodedJWT.getExpiresAt().before(new Date());
-        } catch (Exception e){
+            return !getDecodedJWT(token).getExpiresAt().before(new Date());
+        } catch (Exception e) {
             return false;
         }
     }
-    public String getRoleFromToken(String token){
-        DecodedJWT decodedJWT=getDecodedJWT(token);
-        String role=decodedJWT.getClaim("role").asString();
 
-        if (role.startsWith("[")&&role.endsWith("]")){
-            role=role.substring(1, role.length()-1);
-        }
-        System.out.println("DEBUG ROLE : "+role);
-        return role;
+    public String getRoleFromToken(String token) {
+        return getDecodedJWT(token).getClaim(Constant.ROLE_CLAIM).asString();
     }
-    public String generateToken(String username, String role){
-        String token=JWT.create()
+
+    public String generateToken(String username, String role) {
+        return JWT.create()
                 .withSubject(username)
-                .withClaim("role", role)
-                .withExpiresAt(new Date(System.currentTimeMillis()+ Constant.EXPIRATION_TIME))
-                .sign(Algorithm.HMAC512(SECRET_KEY));
-        return token;
+                // unique id: two logins in the same second must not yield the same (blacklistable) token
+                .withJWTId(java.util.UUID.randomUUID().toString())
+                .withClaim(Constant.ROLE_CLAIM, role)
+                .withExpiresAt(new Date(System.currentTimeMillis() + expirationTime))
+                .sign(Algorithm.HMAC512(secretKey));
     }
-    public Long getExpirationTime(String token){
-        DecodedJWT decodedJWT=getDecodedJWT(token);
-        Date expirationDate=decodedJWT.getExpiresAt();
-        return expirationDate.getTime()-System.currentTimeMillis();
+
+    public long getExpirationTime(String token) {
+        return getDecodedJWT(token).getExpiresAt().getTime() - System.currentTimeMillis();
     }
-    private DecodedJWT getDecodedJWT(String token){
-        DecodedJWT decodedJWT= JWT.require(Algorithm.HMAC512(SECRET_KEY))
+
+    private DecodedJWT getDecodedJWT(String token) {
+        return JWT.require(Algorithm.HMAC512(secretKey))
                 .build()
                 .verify(token);
-        return decodedJWT;
     }
-
 }
