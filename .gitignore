@@ -31,3 +31,10 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local ###
+.codegraph/
+.env
+
+### Database backups (contain password hashes) ###
+backup-*.sql
